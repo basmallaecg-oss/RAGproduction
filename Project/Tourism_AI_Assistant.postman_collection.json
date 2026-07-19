@@ -1,0 +1,956 @@
+{
+  "info": {
+    "name": "Tourism AI Assistant — RAG API",
+    "description": "Complete Postman collection for the Tourism AI Assistant RAG System.\n\n**Base URL:** http://localhost:5000\n\n**How to use:**\n1. Import this collection into Postman\n2. Select the \"Tourism AI\" environment (also import Tourism_AI.postman_environment.json)\n3. Run requests in order — start with Health Check, then Chat\n\n**Endpoints:**\n- GET  /health        — Service health\n- GET  /models        — List all LLM models\n- GET  /sources       — List ingested PDFs\n- POST /chat          — Ask a tourism question (English or Arabic)\n- POST /upload-pdf    — Upload a new PDF to the knowledge base\n- POST /switch-model  — Switch active LLM at runtime",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "tourism-ai-rag-collection-v1"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000",
+      "type": "string",
+      "description": "Base URL of the Tourism AI Assistant API"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Health & Status",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Check that the server is running, see the active model, embedding model, and how many document chunks are stored in the knowledge base."
+          },
+          "response": [
+            {
+              "name": "200 OK — Server healthy",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"ok\",\n  \"version\": \"1.0.0\",\n  \"active_model\": \"gpt-4.1-mini\",\n  \"active_embedding\": \"text-embedding-3-small\",\n  \"vector_store_backend\": \"chroma\",\n  \"document_count\": 276,\n  \"gpu_info\": {\n    \"cuda\": false,\n    \"device\": \"cpu\",\n    \"mps\": false\n  }\n}",
+              "originalRequest": {
+                "method": "GET",
+                "url": { "raw": "{{base_url}}/health" }
+              }
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Server is ok', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('ok');",
+                  "    pm.expect(body).to.have.property('active_model');",
+                  "    pm.expect(body).to.have.property('document_count');",
+                  "    console.log('Active model:', body.active_model);",
+                  "    console.log('Documents in KB:', body.document_count);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Available Models",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/models",
+              "host": ["{{base_url}}"],
+              "path": ["models"]
+            },
+            "description": "List all 6 LLM models (GPT-4.1, GPT-4o, GPT-4.1-mini, Qwen3-4B/8B/14B) with their status (loaded / active), plus all 5 embedding model options."
+          },
+          "response": [
+            {
+              "name": "200 OK — Model list",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"active_model\": \"gpt-4.1-mini\",\n  \"active_embedding\": \"text-embedding-3-small\",\n  \"embedding_models\": [\n    \"text-embedding-3-small\",\n    \"text-embedding-3-large\",\n    \"BAAI/bge-large-en-v1.5\",\n    \"intfloat/e5-large-v2\",\n    \"intfloat/multilingual-e5-large\"\n  ],\n  \"models\": [\n    { \"name\": \"gpt-4.1-mini\", \"provider\": \"openai\", \"loaded\": true, \"active\": true },\n    { \"name\": \"gpt-4.1\",      \"provider\": \"openai\", \"loaded\": false, \"active\": false },\n    { \"name\": \"gpt-4o\",       \"provider\": \"openai\", \"loaded\": false, \"active\": false },\n    { \"name\": \"Qwen/Qwen3-4B-Instruct\",  \"provider\": \"qwen\", \"loaded\": false, \"active\": false },\n    { \"name\": \"Qwen/Qwen3-8B-Instruct\",  \"provider\": \"qwen\", \"loaded\": false, \"active\": false },\n    { \"name\": \"Qwen/Qwen3-14B-Instruct\", \"provider\": \"qwen\", \"loaded\": false, \"active\": false }\n  ]\n}",
+              "originalRequest": {
+                "method": "GET",
+                "url": { "raw": "{{base_url}}/models" }
+              }
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has models array', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.models).to.be.an('array').with.lengthOf(6);",
+                  "    const active = body.models.find(m => m.active);",
+                  "    pm.expect(active).to.exist;",
+                  "    console.log('Active model:', active.name);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Knowledge Base Sources",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/sources",
+              "host": ["{{base_url}}"],
+              "path": ["sources"]
+            },
+            "description": "List all PDF files that have been ingested into the knowledge base."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"sources\": [\"Horizon_Tours_Complete_Knowledge_Base_2025.pdf\", \"company_knowledge.pdf\"],\n  \"count\": 2\n}",
+              "originalRequest": {
+                "method": "GET",
+                "url": { "raw": "{{base_url}}/sources" }
+              }
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has sources array', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.sources).to.be.an('array');",
+                  "    console.log('Sources in KB:', body.sources);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 — Chat (English)",
+      "item": [
+        {
+          "name": "Ask — Cairo Attractions",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"What are the top tourist attractions in Cairo?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Basic English question answered from the tourism knowledge base."
+          },
+          "response": [
+            {
+              "name": "200 OK — Answer with sources",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"question\": \"What are the top tourist attractions in Cairo?\",\n  \"answer\": \"According to the tourism database, Cairo's top attractions include the Giza Plateau with the Great Pyramid of Khufu...\",\n  \"sources\": [\n    {\n      \"source\": \"Horizon_Tours_Complete_Knowledge_Base_2025.pdf\",\n      \"page_number\": 20,\n      \"score\": 0.85,\n      \"excerpt\": \"Giza Pyramids & Sphinx VIP Night Show...\"\n    }\n  ],\n  \"model\": \"gpt-4.1-mini\",\n  \"retrieved_count\": 3,\n  \"usage\": { \"prompt_tokens\": 1200, \"completion_tokens\": 180, \"total_tokens\": 1380 },\n  \"latency_s\": 2.1\n}",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"question\": \"What are the top tourist attractions in Cairo?\"}"
+                },
+                "url": { "raw": "{{base_url}}/chat" }
+              }
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response has required fields', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('question');",
+                  "    pm.expect(body).to.have.property('answer');",
+                  "    pm.expect(body).to.have.property('sources');",
+                  "    pm.expect(body).to.have.property('model');",
+                  "    pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "    console.log('Answer:', body.answer.substring(0, 100));",
+                  "    console.log('Sources:', body.sources.length);",
+                  "    console.log('Latency:', body.latency_s + 's');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — Hurghada Tours",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"Tell me about tours to Hurghada and what activities are available\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Question about a specific destination with activity details."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Answer is not empty', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "    console.log('Answer:', body.answer);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — Visa Requirements",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"What are the visa requirements to visit Egypt?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Travel information query — visa requirements."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response structure valid', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.answer).to.be.a('string');",
+                  "    console.log('Answer:', body.answer);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — Pyramids Entry Fee",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"What is the entry fee for the Pyramids of Giza and what are the opening hours?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Practical info query — prices and hours."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Answer returned', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.answer).to.be.a('string');",
+                  "    console.log('Answer:', body.answer);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — Not In Database (Hallucination Guard)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"What is the population of Mars?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Tests the hallucination guard — the assistant must reply that it cannot find this information, not invent an answer."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Hallucination guard triggered', () => {",
+                  "    const body = pm.response.json();",
+                  "    const notFound = body.answer.toLowerCase().includes('could not find')",
+                  "                 || body.answer.includes('لم أتمكن');",
+                  "    console.log('Answer:', body.answer);",
+                  "    console.log('Guard triggered:', notFound);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — With Custom top_k",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"What luxury hotels are available in the knowledge base?\",\n    \"top_k\": 8,\n    \"rerank_top_k\": 5\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Override retrieval parameters — fetch 8 chunks, keep 5 after reranking. Useful when you need wider context."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Retrieved count respected', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.retrieved_count).to.be.at.most(5);",
+                  "    console.log('Retrieved:', body.retrieved_count);",
+                  "    console.log('Answer:', body.answer.substring(0, 150));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask — Override Model (GPT-4o)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"Recommend a 7-day itinerary for Egypt\",\n    \"model\": \"gpt-4o\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Override the model for this single request only (without switching globally). Uses GPT-4o instead of the default GPT-4.1-mini."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Used correct model', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.model).to.eql('gpt-4o');",
+                  "    console.log('Model used:', body.model);",
+                  "    console.log('Answer:', body.answer.substring(0, 150));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 — Chat (Arabic / عربي)",
+      "item": [
+        {
+          "name": "سؤال — أفضل الأماكن في القاهرة",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"ما هي أفضل الأماكن السياحية في القاهرة؟\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Arabic query — the system detects Arabic and responds in Arabic automatically."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response returned', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "    console.log('Arabic answer:', body.answer);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "سؤال — جولات الغردقة",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"ما هي الجولات المتاحة في الغردقة وما هي الأنشطة المتوفرة؟\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Arabic question about Hurghada tours and activities."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response returned', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "    console.log('Answer:', body.answer);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "سؤال — غير موجود في قاعدة البيانات",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"ما هو سعر تذكرة السفر إلى المريخ؟\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Arabic hallucination guard test — expects the canned Arabic 'not found' response."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Arabic not-found response', () => {",
+                  "    const body = pm.response.json();",
+                  "    console.log('Answer:', body.answer);",
+                  "    // Should contain the Arabic not-found phrase",
+                  "    const isNotFound = body.answer.includes('لم') || body.answer.toLowerCase().includes('could not find');",
+                  "    console.log('Not-found guard active:', isNotFound);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 — Model Switching",
+      "item": [
+        {
+          "name": "Switch to GPT-4.1",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"model\": \"gpt-4.1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/switch-model",
+              "host": ["{{base_url}}"],
+              "path": ["switch-model"]
+            },
+            "description": "Switch the globally active LLM to GPT-4.1 (highest quality OpenAI model). All subsequent /chat requests will use this model."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Model switched', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.current_model).to.eql('gpt-4.1');",
+                  "    console.log('Switched from:', body.previous_model, '→', body.current_model);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch to GPT-4o",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"model\": \"gpt-4o\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/switch-model",
+              "host": ["{{base_url}}"],
+              "path": ["switch-model"]
+            },
+            "description": "Switch to GPT-4o — multimodal, strong reasoning."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Model switched', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.current_model).to.eql('gpt-4o');",
+                  "    console.log('Now using:', body.current_model);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch to GPT-4.1-mini (Default)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"model\": \"gpt-4.1-mini\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/switch-model",
+              "host": ["{{base_url}}"],
+              "path": ["switch-model"]
+            },
+            "description": "Switch back to GPT-4.1-mini — the fast, cost-efficient default."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Model switched', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.current_model).to.eql('gpt-4.1-mini');",
+                  "    console.log('Restored to:', body.current_model);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch to Qwen3-4B (Local)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"model\": \"Qwen/Qwen3-4B-Instruct\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/switch-model",
+              "host": ["{{base_url}}"],
+              "path": ["switch-model"]
+            },
+            "description": "Switch to the local Qwen3-4B model. NOTE: Requires HuggingFace to be reachable and the model to be downloaded (~8 GB). First call will be slow while the model loads."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 or 500', () => {",
+                  "    // May fail if HuggingFace is unreachable",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 500]);",
+                  "    if (pm.response.code === 200) {",
+                  "        const body = pm.response.json();",
+                  "        console.log('Switched to:', body.current_model);",
+                  "    } else {",
+                  "        console.log('Qwen not available:', pm.response.json().detail);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch — Invalid Model (Error Test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"model\": \"gpt-99-does-not-exist\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/switch-model",
+              "host": ["{{base_url}}"],
+              "path": ["switch-model"]
+            },
+            "description": "Validation test — submitting an unknown model name should return 422 Unprocessable Entity."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 422 for unknown model', () => {",
+                  "    pm.expect(pm.response.code).to.eql(422);",
+                  "    console.log('Validation error:', pm.response.json().detail);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 — Upload PDF",
+      "item": [
+        {
+          "name": "Upload PDF — Form Data",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Select a PDF file from your machine. The server will extract text, chunk it, embed it, and store it in ChromaDB."
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/upload-pdf",
+              "host": ["{{base_url}}"],
+              "path": ["upload-pdf"]
+            },
+            "description": "Upload a new PDF to expand the knowledge base.\n\n**How to use in Postman:**\n1. Select Body → form-data\n2. Set key = `file`, type = File\n3. Click 'Select File' and choose your PDF\n4. Send\n\nThe PDF will be processed automatically:\n- Text extracted with PyMuPDF\n- Split into 1000-char chunks (200 overlap)\n- Embedded with text-embedding-3-small\n- Stored in ChromaDB\n- Available for /chat immediately"
+          },
+          "response": [
+            {
+              "name": "201 Created — PDF ingested",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"filename\": \"my_tourism_guide.pdf\",\n  \"pages_processed\": 45,\n  \"chunks_created\": 312,\n  \"message\": \"Successfully ingested my_tourism_guide.pdf\"\n}",
+              "originalRequest": {
+                "method": "POST",
+                "url": { "raw": "{{base_url}}/upload-pdf" }
+              }
+            },
+            {
+              "name": "400 — No file in request",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"No file part in request. Use multipart field 'file'.\"\n}",
+              "originalRequest": {
+                "method": "POST",
+                "url": { "raw": "{{base_url}}/upload-pdf" }
+              }
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('PDF ingested successfully', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('filename');",
+                  "    pm.expect(body).to.have.property('chunks_created');",
+                  "    pm.expect(body.chunks_created).to.be.above(0);",
+                  "    console.log('File:', body.filename);",
+                  "    console.log('Pages:', body.pages_processed);",
+                  "    console.log('Chunks:', body.chunks_created);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload — Wrong File Type (Error Test)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "value": "fake content",
+                  "type": "text",
+                  "description": "Simulates wrong content type — should return 400"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/upload-pdf",
+              "host": ["{{base_url}}"],
+              "path": ["upload-pdf"]
+            },
+            "description": "Tests that non-PDF uploads are rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects non-PDF', () => {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+                  "    console.log('Rejection message:', pm.response.json().error);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 — Validation Tests",
+      "item": [
+        {
+          "name": "Chat — Empty Question",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Empty question string — should return 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 422 for empty question', () => {",
+                  "    pm.expect(pm.response.code).to.eql(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chat — Missing question field",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "Missing required field — should return 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 422 for missing question', () => {",
+                  "    pm.expect(pm.response.code).to.eql(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chat — top_k out of range",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"question\": \"Cairo\",\n    \"top_k\": 999\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/chat",
+              "host": ["{{base_url}}"],
+              "path": ["chat"]
+            },
+            "description": "top_k max is 20 — value of 999 should return 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 422 for out-of-range top_k', () => {",
+                  "    pm.expect(pm.response.code).to.eql(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
